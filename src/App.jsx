@@ -1,39 +1,76 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight, Check, ChevronLeft, Copy, Download, ImagePlus,
-  Maximize2, Minus, NotebookPen, Plus, RotateCcw, RotateCw,
-  Send, Share2, X, MessageCircle, MoreHorizontal
+  Minus, NotebookPen, Plus, RotateCcw, RotateCw, Star,
+  Send, Share2, X, MessageCircle, MoreHorizontal, BookOpen, Trash2
 } from 'lucide-react';
 
-const initialThemes = [
+const STORAGE_KEY = 'guanpian.v1';
+const MAX_STARS = 5;
+
+const defaultThemes = [
   {
     id: 'mountain', title: '山野来信', subtitle: '在海拔四千米，收集风的形状',
     note: '风穿过垭口的时候，经幡响得像一封被拆开的信。\n\n下次再来，要带上那本没读完的书。',
-    noteUpdated: '11月28日', date: '2026.11',
+    noteUpdated: '11月28日', date: '2026.11', lastViewedIdx: -1,
     photos: [
-      { id: 'm1', orientation: 'landscape', src: 'https://picsum.photos/seed/guanpian-m1/800/600' },
-      { id: 'm2', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-m2/600/800' },
-      { id: 'm3', orientation: 'landscape', src: 'https://picsum.photos/seed/guanpian-m3/800/600' },
-      { id: 'm4', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-m4/600/800' },
+      { id: 'm1', orientation: 'landscape', src: 'https://picsum.photos/seed/guanpian-m1/800/600', score: 0 },
+      { id: 'm2', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-m2/600/800', score: 0 },
+      { id: 'm3', orientation: 'landscape', src: 'https://picsum.photos/seed/guanpian-m3/800/600', score: 0 },
+      { id: 'm4', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-m4/600/800', score: 0 },
     ],
   },
   {
     id: 'city', title: '城市切片', subtitle: '霓虹熄灭前，路过一千种生活',
     note: '雨把街道变成了另一座城市。红色招牌落在积水里，行人踩着碎光回家。',
-    noteUpdated: '10月19日', date: '2026.10',
+    noteUpdated: '10月19日', date: '2026.10', lastViewedIdx: -1,
     photos: [
-      { id: 'c1', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-c1/600/800' },
-      { id: 'c2', orientation: 'landscape', src: 'https://picsum.photos/seed/guanpian-c2/800/600' },
-      { id: 'c3', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-c3/600/800' },
+      { id: 'c1', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-c1/600/800', score: 0 },
+      { id: 'c2', orientation: 'landscape', src: 'https://picsum.photos/seed/guanpian-c2/800/600', score: 0 },
+      { id: 'c3', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-c3/600/800', score: 0 },
     ],
   },
 ];
 
-const palette = ['#9a4f3c', '#335c5a', '#526c86', '#9a7b38'];
+const palette = ['#9a4f3c', '#335c5a', '#526c86', '#9a7b38', '#6c554c'];
 const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
 
+function loadThemes() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) return parsed;
+    }
+  } catch { /* ignore */ }
+  return defaultThemes;
+}
+
+// Polyfill file blob URLs (localStorage can't store blob URLs).
+// For imported images, store data URLs so they persist across reloads.
+async function fileToPhoto(file) {
+  const readData = (f) => new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(f);
+  });
+  const src = await readData(file);
+  const img = new Image();
+  return new Promise((resolve) => {
+    img.onload = () => resolve({
+      id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      src: src || URL.createObjectURL(file),
+      orientation: img.naturalWidth > img.naturalHeight ? 'landscape' : 'portrait',
+      score: 0,
+    });
+    img.onerror = () => resolve({ id: `p-${Date.now()}`, src, orientation: 'portrait', score: 0 });
+    img.src = src || '';
+  });
+}
+
 export default function App() {
-  const [themes, setThemes] = useState(initialThemes);
+  const [themes, setThemes] = useState(() => loadThemes());
   const [viewerId, setViewerId] = useState(null);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [zoomMap, setZoomMap] = useState({});
@@ -60,16 +97,44 @@ export default function App() {
   const libTheme = themes.find(t => t.id === libraryNoteId);
   const shareTheme = themes.find(t => t.id === shareId);
 
+  // Persist to localStorage
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(themes)); }
+    catch { /* quota exceeded or disabled */ }
+  }, [themes]);
+
+  // Cross-tab sync
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        try { setThemes(JSON.parse(e.newValue)); } catch { /* ignore */ }
+      }
+    };
+    window.addEventListener('storage', handler);
+    return () => window.removeEventListener('storage', handler);
+  }, []);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(''), 2200);
     return () => clearTimeout(t);
   }, [toast]);
 
+  // Scroll to currentIdx when viewer opens or note opens
   useEffect(() => {
     if (!viewerId || !scrollRef.current) return;
-    requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' }));
+    const el = scrollRef.current;
+    const target = currentIdx * el.clientHeight;
+    requestAnimationFrame(() => el.scrollTo({ top: target, behavior: 'auto' }));
   }, [viewerId]);
+
+  useEffect(() => {
+    if (!viewerId || !scrollRef.current) return;
+    requestAnimationFrame(() => {
+      const el = scrollRef.current;
+      el.scrollTo({ top: currentIdx * el.clientHeight, behavior: 'auto' });
+    });
+  }, [currentIdx, noteOpen]);
 
   const notify = (msg) => { setToast(''); requestAnimationFrame(() => setToast(msg)); };
 
@@ -78,17 +143,6 @@ export default function App() {
 
   const updateNote = (id, note) =>
     updateTheme(id, t => ({ ...t, note, noteUpdated: '刚刚' }));
-
-  const fileToPhoto = (file) => new Promise(resolve => {
-    const src = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => resolve({
-      id: `p-${Date.now()}-${Math.random().toString(36).slice(2,6)}`,
-      src, orientation: img.naturalWidth > img.naturalHeight ? 'landscape' : 'portrait'
-    });
-    img.onerror = () => resolve({ id: `p-${Date.now()}`, src, orientation: 'portrait' });
-    img.src = src;
-  });
 
   const handleImport = async (e) => {
     const files = Array.from(e.target.files || []);
@@ -113,11 +167,17 @@ export default function App() {
       title: title.trim() || '未命名主题',
       subtitle: draftPhotos.length ? '一段新故事，正在显影' : '导入照片，开始一段新故事',
       date: new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit' }).replace(/\//g, '.'),
-      note: '', noteUpdated: '', photos: draftPhotos,
+      note: '', noteUpdated: '', photos: draftPhotos, lastViewedIdx: -1,
     };
     setThemes(items => [newTheme, ...items]);
     setCreateOpen(false);
+    setDraftPhotos([]);
     notify(`主题「${newTheme.title}」已创建`);
+  };
+
+  const deleteTheme = (id) => {
+    setThemes(items => items.filter(t => t.id !== id));
+    notify('主题已删除');
   };
 
   const openViewer = (id) => {
@@ -128,11 +188,18 @@ export default function App() {
       importRef.current?.click();
       return;
     }
-    setCurrentIdx(0);
+    const resumeIdx = clamp(t.lastViewedIdx || 0, 0, t.photos.length - 1);
+    setCurrentIdx(resumeIdx);
     setZoomMap({});
     setNoteOpen(false);
     setViewerId(id);
   };
+
+  // Save viewing progress when currentIdx changes in viewer
+  useEffect(() => {
+    if (!viewerId || !theme?.photos.length) return;
+    updateTheme(viewerId, t => ({ ...t, lastViewedIdx: currentIdx }));
+  }, [currentIdx, viewerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setZoom = (pid, v) =>
     setZoomMap(items => ({ ...items, [pid]: clamp(v, 1, 4) }));
@@ -151,7 +218,10 @@ export default function App() {
   };
 
   const scrollTo = (i) => {
-    scrollRef.current?.scrollTo({ top: i * scrollRef.current.clientHeight, behavior: 'smooth' });
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: i * el.clientHeight, behavior: 'smooth' });
+    setCurrentIdx(i);
   };
 
   const toggleOrientation = () => {
@@ -165,6 +235,15 @@ export default function App() {
         : p),
     }));
     resetZoom(curId);
+  };
+
+  const setScore = (score) => {
+    if (!theme || !photo) return;
+    const idx = currentIdx;
+    updateTheme(theme.id, t => ({
+      ...t,
+      photos: t.photos.map((p, i) => i === idx ? { ...p, score } : p),
+    }));
   };
 
   const handleTouchStart = (e, p) => {
@@ -224,6 +303,21 @@ export default function App() {
     notify(channel === '复制' ? '已复制' : `已复制，可粘贴到${channel}`);
   };
 
+  // Progress helpers
+  const getProgress = (t) => {
+    const total = t.photos.length;
+    if (!total) return { viewed: 0, total: 0, ratio: 0 };
+    const viewed = Math.min(total, Math.max((t.lastViewedIdx ?? -1) + 1, 0));
+    return { viewed, total, ratio: viewed / total };
+  };
+
+  const getAvgScore = (t) => {
+    const rated = t.photos.filter(p => (p.score || 0) > 0);
+    if (!rated.length) return null;
+    const sum = rated.reduce((s, p) => s + (p.score || 0), 0);
+    return (sum / rated.length).toFixed(1);
+  };
+
   // ===== RENDER =====
   return (
     <div className="app">
@@ -243,37 +337,62 @@ export default function App() {
             <div className="intro">
               <span className="intro-kicker">MY PHOTO JOURNAL</span>
               <h1>照片有序，<br /><em>故事有声。</em></h1>
+              <div className="intro-stats">
+                <span>{String(themes.length).padStart(2, '0')} 个主题</span>
+                <span>{String(themes.reduce((s, t) => s + t.photos.length, 0)).padStart(2, '0')} 张照片</span>
+              </div>
             </div>
             <div className="theme-list">
-              {themes.map((t, i) => (
-                <article className="theme-card" key={t.id}>
-                  <div className="theme-cover" onClick={() => openViewer(t.id)}>
-                    {t.photos[0] ? <img src={t.photos[0].src} alt={t.title} /> : (
-                      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.4)', background: '#3a3833' }}>
-                        <span style={{ fontFamily: 'Noto Serif SC, serif', fontSize: 80 }}>{t.title.slice(0,1)}</span>
+              {themes.map((t, i) => {
+                const prog = getProgress(t);
+                const avg = getAvgScore(t);
+                return (
+                  <article className="theme-card" key={t.id}>
+                    <div className="theme-cover" onClick={() => openViewer(t.id)}>
+                      {t.photos[0] ? <img src={t.photos[0].src} alt={t.title} /> : (
+                        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.4)', background: '#3a3833' }}>
+                          <span style={{ fontFamily: 'Noto Serif SC, serif', fontSize: 80 }}>{t.title.slice(0,1)}</span>
+                        </div>
+                      )}
+                      <div className="cover-gradient" />
+                      <span className="cover-index">{String(i+1).padStart(2,'0')}</span>
+                      {prog.ratio > 0 && (
+                        <span className="cover-progress" style={{ '--ratio': prog.ratio }}>
+                          <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.915" className="bg" /><circle cx="18" cy="18" r="15.915" className="fg" /></svg>
+                          {prog.viewed}/{prog.total}
+                        </span>
+                      )}
+                      {avg && (
+                        <span className="cover-score"><Star size={12} fill="currentColor" />{avg}</span>
+                      )}
+                      <div className="cover-tags">
+                        <button className={`cover-note ${t.note ? 'has-note' : ''}`} onClick={e => { e.stopPropagation(); setLibraryNoteId(t.id); setNoteMode('view'); }}>
+                          <NotebookPen size={13} />
+                        </button>
+                        <button className="cover-del" onClick={e => { e.stopPropagation(); if (confirm(`删除主题「${t.title}」？此操作不可恢复`)) deleteTheme(t.id); }}>
+                          <Trash2 size={13} />
+                        </button>
                       </div>
-                    )}
-                    <div className="cover-gradient" />
-                    <span className="cover-index">{String(i+1).padStart(2,'0')}</span>
-                    <button className={`cover-note ${t.note ? 'has-note' : ''}`} onClick={e => { e.stopPropagation(); setLibraryNoteId(t.id); setNoteMode('view'); }}>
-                      <NotebookPen size={14} />笔记
-                    </button>
-                    <div className="cover-text">
-                      <h2>{t.title}</h2>
-                      <p>{t.subtitle}</p>
+                      <div className="cover-text">
+                        <h2>{t.title}</h2>
+                        <p>{t.subtitle}</p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="card-footer">
-                    <div className="card-stats">
-                      <b>{String(t.photos.length).padStart(2,'0')}</b>
-                      <span>张照片<small>{t.date}</small></span>
+                    <div className="card-footer">
+                      <div className="card-stats">
+                        <b>{String(t.photos.length).padStart(2,'0')}</b>
+                        <span>张照片
+                          {prog.ratio > 0 && <small className="prog-text">· 已看 {Math.round(prog.ratio * 100)}%</small>}
+                          <small>{t.date}</small>
+                        </span>
+                      </div>
+                      <button className="import-btn" onClick={() => { setImportTarget(t.id); importRef.current?.click(); }}>
+                        <ImagePlus size={14} />批量导入
+                      </button>
                     </div>
-                    <button className="import-btn" onClick={() => { setImportTarget(t.id); importRef.current?.click(); }}>
-                      <ImagePlus size={14} />批量导入
-                    </button>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -298,19 +417,34 @@ export default function App() {
           <div className="viewer-stage" style={noteOpen ? { flex: '0 1 220px' } : {}}>
             <div className="viewer-scroll" ref={scrollRef} onScroll={handleScroll}
                  onTouchEnd={() => { pinchRef.current = null; }}>
-              {theme.photos.map((p, idx) => (
-                <div className="photo-slide" key={p.id}>
-                  <div className={`photo-frame ${p.orientation} ${scale > 1 ? 'is-zoomed' : ''}`}
-                       onDoubleClick={() => resetZoom(p.id)}
-                       onTouchStart={e => handleTouchStart(e, p)}
-                       onTouchMove={handleTouchMove}
-                       onWheel={e => { if (e.ctrlKey) { e.preventDefault(); setZoom(p.id, (zoomMap[p.id]||1) - e.deltaY*0.006); } }}>
-                    <img src={p.src} alt={`${theme.title} ${idx+1}`} draggable={false}
-                         style={{ transform: `scale(${zoomMap[p.id]||1})` }} />
-                    {scale > 1 && <span className="zoom-hint">双击复位 · {Math.round(scale*100)}%</span>}
+              {theme.photos.map((p, idx) => {
+                const pScale = zoomMap[p.id] || 1;
+                return (
+                  <div className="photo-slide" key={p.id}>
+                    <div className={`photo-frame ${p.orientation} ${pScale > 1 ? 'is-zoomed' : ''}`}
+                         onDoubleClick={() => resetZoom(p.id)}
+                         onTouchStart={e => handleTouchStart(e, p)}
+                         onTouchMove={handleTouchMove}
+                         onWheel={e => { if (e.ctrlKey) { e.preventDefault(); setZoom(p.id, (zoomMap[p.id]||1) - e.deltaY*0.006); } }}>
+                      <img src={p.src} alt={`${theme.title} ${idx+1}`} draggable={false}
+                           style={{ transform: `scale(${zoomMap[p.id]||1})` }} />
+                      {/* Sequence badge */}
+                      <span className="photo-seq">
+                        {String(idx+1).padStart(2,'0')}<small>/{String(theme.photos.length).padStart(2,'0')}</small>
+                      </span>
+                      {/* Score overlay — always visible */}
+                      {(p.score || 0) > 0 && (
+                        <span className="photo-score">
+                          {Array.from({ length: MAX_STARS }).map((_, i) => (
+                            <Star key={i} size={11} fill={i < p.score ? '#e0a04b' : 'none'} stroke={i < p.score ? '#e0a04b' : 'rgba(255,255,255,0.4)'} />
+                          ))}
+                        </span>
+                      )}
+                      {pScale > 1 && <span className="zoom-hint">双击复位 · {Math.round(pScale*100)}%</span>}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="photo-progress">
@@ -350,12 +484,25 @@ export default function App() {
               {photo?.orientation === 'portrait' ? <RotateCw size={16} /> : <RotateCcw size={16} />}
               {photo?.orientation === 'portrait' ? '竖屏' : '横屏'}
             </button>
+
+            <div className="rating-controls" onClick={e => e.stopPropagation()}>
+              {Array.from({ length: MAX_STARS }).map((_, i) => (
+                <button
+                  key={i}
+                  className={`rating-star ${(photo?.score || 0) > i ? 'on' : ''}`}
+                  onClick={() => setScore((photo?.score || 0) === i + 1 ? 0 : i + 1)}
+                  aria-label={`${i+1} 星`}
+                >
+                  <Star size={17} fill={(photo?.score || 0) > i ? '#e0a04b' : 'none'} stroke={(photo?.score || 0) > i ? '#e0a04b' : '#9a9b92'} strokeWidth={1.8} />
+                </button>
+              ))}
+            </div>
+
             <div className="zoom-controls">
               <button onClick={() => setZoom(photo.id, scale - 0.25)} disabled={scale <= 1}><Minus size={16} /></button>
               <button className="zoom-value" onClick={() => resetZoom()}>{Math.round(scale*100)}<small>%</small></button>
               <button onClick={() => setZoom(photo.id, scale + 0.25)} disabled={scale >= 4}><Plus size={16} /></button>
             </div>
-            <button onClick={() => resetZoom()}><RotateCcw size={15} />复位</button>
           </footer>
         </section>
       )}
@@ -383,7 +530,7 @@ export default function App() {
               <span><ImagePlus size={20} /></span>
               <div>
                 <b>{draftPhotos.length ? `已选 ${draftPhotos.length} 张照片` : '批量导入照片'}</b>
-                <small>支持 JPG、PNG、HEIC 等格式</small>
+                <small>支持 JPG、PNG、HEIC 等格式（自动保存到本设备）</small>
               </div>
               <Plus size={18} />
             </button>
