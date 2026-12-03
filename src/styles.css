@@ -940,6 +940,30 @@ body { overflow: hidden; background: #e8e5de; }
   gap: 0 8px;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sync-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  transition: background 200ms ease, color 200ms ease;
+}
+.sync-dot.online {
+  color: #4eaa62;
+  background: rgba(78, 170, 98, 0.12);
+}
+.sync-dot.offline {
+  color: #a77268;
+  background: rgba(167, 114, 104, 0.12);
+}
+
 .viewer-toolbar > button {
   display: flex;
   align-items: center;

@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight, Check, ChevronLeft, Copy, Download, ImagePlus,
   Minus, NotebookPen, Plus, RotateCcw, RotateCw, Star,
-  Send, Share2, X, MessageCircle, MoreHorizontal, BookOpen, Trash2
+  Send, Share2, X, MessageCircle, MoreHorizontal, Trash2, Wifi, WifiOff
 } from 'lucide-react';
+import { fetchThemes, pushThemes, isOnline } from './sync.js';
 
 const STORAGE_KEY = 'guanpian.v1';
 const MAX_STARS = 5;
@@ -85,11 +86,17 @@ export default function App() {
   const [importTarget, setImportTarget] = useState(null);
   const [toast, setToast] = useState('');
 
+  const [serverOnline, setServerOnline] = useState(false);
+  const [lastServerUpdate, setLastServerUpdate] = useState(0);
+
   const importRef = useRef(null);
   const createRef = useRef(null);
   const scrollRef = useRef(null);
   const pinchRef = useRef(null);
   const lastTap = useRef({});
+  const pushTimer = useRef(null);
+  const localUpdatedAtRef = useRef(Date.now());
+  const bootDoneRef = useRef(false);
 
   const theme = themes.find(t => t.id === viewerId);
   const photo = theme?.photos[currentIdx];
@@ -103,7 +110,7 @@ export default function App() {
     catch { /* quota exceeded or disabled */ }
   }, [themes]);
 
-  // Cross-tab sync
+  // Cross-tab sync via localStorage
   useEffect(() => {
     const handler = (e) => {
       if (e.key === STORAGE_KEY && e.newValue) {
@@ -113,6 +120,80 @@ export default function App() {
     window.addEventListener('storage', handler);
     return () => window.removeEventListener('storage', handler);
   }, []);
+
+  // === Backend sync: boot pull ===
+  useEffect(() => {
+    let cancelled = false;
+    const boot = async () => {
+      try {
+        const data = await fetchThemes();
+        if (cancelled) return;
+        const localUpdatedAt = parseInt(localStorage.getItem('guanpian.v1.ts') || '0', 10);
+        if (data.themes?.length && data.updatedAt >= localUpdatedAt) {
+          setThemes(data.themes);
+          setLastServerUpdate(data.updatedAt);
+          localStorage.setItem('guanpian.v1.ts', String(data.updatedAt));
+        }
+        setServerOnline(true);
+      } catch {
+        setServerOnline(false);
+      } finally {
+        bootDoneRef.current = true;
+      }
+    };
+    boot();
+    return () => { cancelled = true; bootDoneRef.current = true; };
+  }, []);
+
+  // === Push to backend (debounced, conflict-aware) ===
+  useEffect(() => {
+    // Skip pushes triggered by initial boot — boot pull already determined the right state
+    if (!bootDoneRef.current) return;
+    localUpdatedAtRef.current = Date.now();
+    localStorage.setItem('guanpian.v1.ts', String(localUpdatedAtRef.current));
+    if (pushTimer.current) clearTimeout(pushTimer.current);
+    pushTimer.current = setTimeout(async () => {
+      try {
+        const res = await pushThemes(themes, localUpdatedAtRef.current);
+        setServerOnline(true);
+        setLastServerUpdate(res.updatedAt);
+        if (res.action === 'rejected' && res.themes) {
+          setThemes(res.themes);
+          localStorage.setItem('guanpian.v1.ts', String(res.updatedAt));
+        }
+      } catch {
+        setServerOnline(false);
+      }
+    }, 1500);
+    return () => { if (pushTimer.current) clearTimeout(pushTimer.current); };
+  }, [themes]);
+
+  // === Periodic pull + visibility pull ===
+  useEffect(() => {
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const data = await fetchThemes();
+        if (cancelled) return;
+        setServerOnline(true);
+        if (data.updatedAt > lastServerUpdate) {
+          setThemes(data.themes);
+          setLastServerUpdate(data.updatedAt);
+          localStorage.setItem('guanpian.v1.ts', String(data.updatedAt));
+        }
+      } catch {
+        setServerOnline(false);
+      }
+    };
+    const interval = setInterval(poll, 30000);
+    const onVisible = () => { if (document.visibilityState === 'visible') poll(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [lastServerUpdate]);
 
   useEffect(() => {
     if (!toast) return;
@@ -329,9 +410,14 @@ export default function App() {
               <span className="brand-seal">观</span>
               <div><strong>观片</strong><small>READ THE PHOTO</small></div>
             </div>
-            <button className="round-btn" onClick={() => { setCreateOpen(true); setTitle(''); setColor(palette[0]); setDraftPhotos([]); }}>
-              <Plus size={20} />
-            </button>
+            <div className="header-actions">
+              <span className={`sync-dot ${serverOnline ? 'online' : 'offline'}`} title={serverOnline ? '已连接 · 多设备同步中' : '离线 · 本地存储'}>
+                {serverOnline ? <Wifi size={12} /> : <WifiOff size={12} />}
+              </span>
+              <button className="round-btn" onClick={() => { setCreateOpen(true); setTitle(''); setColor(palette[0]); setDraftPhotos([]); }}>
+                <Plus size={20} />
+              </button>
+            </div>
           </header>
           <div className="library-scroll">
             <div className="intro">

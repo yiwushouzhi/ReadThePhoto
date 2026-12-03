@@ -1,0 +1,85 @@
+{
+  "updatedAt": 1796287228912,
+  "themes": [
+    {
+      "id": "mountain",
+      "title": "山野来信",
+      "subtitle": "在海拔四千米，收集风的形状",
+      "note": "风穿过垭口的时候，经幡响得像一封被拆开的信。\n\n下次再来，要带上那本没读完的书。",
+      "noteUpdated": "11月28日",
+      "date": "2026.11",
+      "lastViewedIdx": 0,
+      "photos": [
+        {
+          "id": "m1",
+          "orientation": "landscape",
+          "src": "https://picsum.photos/seed/guanpian-m1/800/600",
+          "score": 5
+        },
+        {
+          "id": "m2",
+          "orientation": "portrait",
+          "src": "https://picsum.photos/seed/guanpian-m2/600/800",
+          "score": 0
+        },
+        {
+          "id": "m3",
+          "orientation": "landscape",
+          "src": "https://picsum.photos/seed/guanpian-m3/800/600",
+          "score": 0
+        },
+        {
+          "id": "m4",
+          "orientation": "portrait",
+          "src": "https://picsum.photos/seed/guanpian-m4/600/800",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "id": "city",
+      "title": "城市切片",
+      "subtitle": "霓虹熄灭前，路过一千种生活",
+      "note": "雨把街道变成了另一座城市。红色招牌落在积水里，行人踩着碎光回家。",
+      "noteUpdated": "10月19日",
+      "date": "2026.10",
+      "lastViewedIdx": -1,
+      "photos": [
+        {
+          "id": "c1",
+          "orientation": "portrait",
+          "src": "https://picsum.photos/seed/guanpian-c1/600/800",
+          "score": 0
+        },
+        {
+          "id": "c2",
+          "orientation": "landscape",
+          "src": "https://picsum.photos/seed/guanpian-c2/800/600",
+          "score": 0
+        },
+        {
+          "id": "c3",
+          "orientation": "portrait",
+          "src": "https://picsum.photos/seed/guanpian-c3/600/800",
+          "score": 0
+        }
+      ]
+    },
+    {
+      "id": "mobile-test",
+      "title": "手机端测试",
+      "subtitle": "电脑推来的主题",
+      "date": "2026.12",
+      "note": "从命令行push",
+      "lastViewedIdx": 0,
+      "photos": [
+        {
+          "id": "p1",
+          "orientation": "landscape",
+          "src": "https://picsum.photos/seed/mobile-test/800/600",
+          "score": 5
+        }
+      ]
+    }
+  ]
+}
