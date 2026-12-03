@@ -5,18 +5,16 @@ import {
   Send, Share2, X, MessageCircle, MoreHorizontal
 } from 'lucide-react';
 
-const photoUrl = (prompt, size = 'portrait_4_3') =>
-  `https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=${encodeURIComponent(prompt)}&image_size=${size}`;
-
 const initialThemes = [
   {
     id: 'mountain', title: '山野来信', subtitle: '在海拔四千米，收集风的形状',
     note: '风穿过垭口的时候，经幡响得像一封被拆开的信。\n\n下次再来，要带上那本没读完的书。',
     noteUpdated: '11月28日', date: '2026.11',
     photos: [
-      { id: 'm1', orientation: 'landscape', src: photoUrl('misty mountains Sichuan dawn, hiker, cinematic', 'landscape_4_3') },
-      { id: 'm2', orientation: 'portrait', src: photoUrl('alpine lake pine trees, quiet morning, minimalist vertical') },
-      { id: 'm3', orientation: 'landscape', src: photoUrl('grassland distant snow mountain, tent, warm light', 'landscape_4_3') },
+      { id: 'm1', orientation: 'landscape', src: 'https://picsum.photos/seed/guanpian-m1/800/600' },
+      { id: 'm2', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-m2/600/800' },
+      { id: 'm3', orientation: 'landscape', src: 'https://picsum.photos/seed/guanpian-m3/800/600' },
+      { id: 'm4', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-m4/600/800' },
     ],
   },
   {
@@ -24,9 +22,9 @@ const initialThemes = [
     note: '雨把街道变成了另一座城市。红色招牌落在积水里，行人踩着碎光回家。',
     noteUpdated: '10月19日', date: '2026.10',
     photos: [
-      { id: 'c1', orientation: 'portrait', src: photoUrl('night street Shanghai rain neon umbrella, film grain') },
-      { id: 'c2', orientation: 'landscape', src: photoUrl('concrete apartment facade geometric shadows, red window, afternoon', 'landscape_4_3') },
-      { id: 'c3', orientation: 'portrait', src: photoUrl('vintage barber shop interior, mint chairs, sunlight blinds') },
+      { id: 'c1', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-c1/600/800' },
+      { id: 'c2', orientation: 'landscape', src: 'https://picsum.photos/seed/guanpian-c2/800/600' },
+      { id: 'c3', orientation: 'portrait', src: 'https://picsum.photos/seed/guanpian-c3/600/800' },
     ],
   },
 ];
